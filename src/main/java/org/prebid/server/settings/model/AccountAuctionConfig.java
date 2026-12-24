@@ -65,4 +65,7 @@ public class AccountAuctionConfig {
 
     @JsonAlias("secondary-bidders")
     Set<String> secondaryBidders;
+
+    @JsonAlias("resolve-price-macro")
+    Boolean resolvePriceMacro;
 }

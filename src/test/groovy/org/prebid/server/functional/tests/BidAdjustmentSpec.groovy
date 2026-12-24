@@ -56,6 +56,7 @@ import static org.prebid.server.functional.util.PBSUtils.getRandomDecimal
 class BidAdjustmentSpec extends BaseSpec {
 
     private static final String WILDCARD = '*'
+    private static final String PRICE_MACRO = '${AUCTION_PRICE}'
     private static final BigDecimal MIN_ADJUST_VALUE = 0
     private static final BigDecimal MAX_MULTIPLIER_ADJUST_VALUE = 99
     private static final BigDecimal MAX_CPM_ADJUST_VALUE = Integer.MAX_VALUE
@@ -101,6 +102,47 @@ class BidAdjustmentSpec extends BaseSpec {
 
         where:
         bidAdjustmentFactor << [0.9, 1.1]
+    }
+
+    def "PBS should resolve price macro with original bid price when resolve-price-macro enabled for account"() {
+        given: "Default bid request with bid adjustment"
+        def bidAdjustmentFactor = 0.5
+        def bidRequest = BidRequest.getDefaultBidRequest(SITE).tap {
+            ext.prebid.bidAdjustmentFactors = new BidAdjustmentFactors(adjustments: [(GENERIC): bidAdjustmentFactor])
+        }
+
+        and: "Account with price macro config in the DB"
+        def accountConfig = new AccountConfig(auction: auctionConfig)
+        accountDao.save(new Account(uuid: bidRequest.accountId, config: accountConfig))
+
+        and: "Bid response with price macros"
+        def bidPrice = 1.25
+        def bidResponse = BidResponse.getDefaultBidResponse(bidRequest).tap {
+            seatbid.first.bid.first.price = bidPrice
+            seatbid.first.bid.first.adm = PRICE_MACRO
+            seatbid.first.bid.first.nurl = PRICE_MACRO
+            seatbid.first.bid.first.burl = PRICE_MACRO
+        }
+        bidder.setResponse(bidRequest.id, bidResponse)
+
+        when: "PBS processes auction request"
+        def response = pbsService.sendAuctionRequest(bidRequest)
+
+        then: "Final bid price should be adjusted"
+        def bid = response.seatbid.first.bid.first
+        assert bid.price == bidPrice * bidAdjustmentFactor
+
+        and: "Price macros should be resolved according to account config"
+        assert bid.adm == expectedValue
+        assert bid.nurl == expectedValue
+        assert bid.burl == expectedValue
+
+        where:
+        auctionConfig                                              || expectedValue
+        new AccountAuctionConfig(resolvePriceMacro: true)          || "1.25"
+        new AccountAuctionConfig(resolvePriceMacroSnakeCase: true) || "1.25"
+        new AccountAuctionConfig(resolvePriceMacro: false)         || PRICE_MACRO
+        new AccountAuctionConfig()                                 || PRICE_MACRO
     }
 
     def "PBS should prefer bid price adjustment based on media type when request has per-media-type bid adjustment factors"() {

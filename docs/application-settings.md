@@ -31,6 +31,8 @@ There are two ways to configure application settings: database and file. This do
   - **up** - rounding up to the higher price bucket
   - **timesplit** - 50% of the time rounding down to the lower PB and 50% of the time rounding up to the higher price bucket
   - **true** - if the price >= 50% of the range, rounding up to the higher price bucket, otherwise rounding down
+- `auction.resolve-price-macro` - if true, replaces `${AUCTION_PRICE}` and `${AUCTION_PRICE:B64}` in `adm`, `nurl` and `burl` with the bidder's original
+  price in its own currency, before bid adjustments and currency conversion. Defaults to false, which leaves the macros for the client to resolve.
 - `auction.price-floors.enabled` - enables price floors for account if true. Defaults to true.
 - `auction.price-floors.fetch.enabled`- enables data fetch for price floors for account if true. Defaults to false.
 - `auction.price-floors.fetch.url` - url to fetch price floors data from.

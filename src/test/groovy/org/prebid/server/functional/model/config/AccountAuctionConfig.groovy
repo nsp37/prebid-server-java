@@ -36,6 +36,7 @@ class AccountAuctionConfig {
     BidRounding bidRounding
     Integer impressionLimit
     List<BidderName> secondaryBidders
+    Boolean resolvePriceMacro
 
     @JsonProperty("price_granularity")
     PriceGranularityType priceGranularitySnakeCase
@@ -59,5 +60,7 @@ class AccountAuctionConfig {
     Integer impressionLimitSnakeCase
     @JsonProperty("secondary_bidders")
     List<BidderName> secondaryBiddersSnakeCase
+    @JsonProperty("resolve_price_macro")
+    Boolean resolvePriceMacroSnakeCase
 
 }

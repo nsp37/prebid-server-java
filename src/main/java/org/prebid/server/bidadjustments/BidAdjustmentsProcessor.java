@@ -7,7 +7,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.iab.openrtb.request.BidRequest;
 import com.iab.openrtb.response.Bid;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.prebid.server.auction.ImpMediaTypeResolver;
 import org.prebid.server.auction.model.AuctionParticipation;
 import org.prebid.server.auction.model.BidderResponse;
@@ -23,10 +25,14 @@ import org.prebid.server.proto.openrtb.ext.request.ExtRequestPrebid;
 import org.prebid.server.proto.openrtb.ext.request.ImpMediaType;
 import org.prebid.server.proto.openrtb.ext.response.ExtBidPrebid;
 import org.prebid.server.proto.openrtb.ext.response.ExtBidPrebidMeta;
+import org.prebid.server.settings.model.Account;
+import org.prebid.server.settings.model.AccountAuctionConfig;
 import org.prebid.server.util.PbsUtil;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -37,6 +43,8 @@ public class BidAdjustmentsProcessor {
     private static final String ORIGINAL_BID_CPM = "origbidcpm";
     private static final String ORIGINAL_BID_CURRENCY = "origbidcur";
     private static final String PREBID_EXT = "prebid";
+    private static final String PRICE_MACRO = "${AUCTION_PRICE}";
+    private static final String PRICE_MACRO_BASE64 = "${AUCTION_PRICE:B64}";
 
     private final CurrencyConversionService currencyService;
     private final BidAdjustmentFactorResolver bidAdjustmentFactorResolver;
@@ -55,7 +63,8 @@ public class BidAdjustmentsProcessor {
     }
 
     public AuctionParticipation enrichWithAdjustedBids(AuctionParticipation auctionParticipation,
-                                                       BidRequest bidRequest) {
+                                                       BidRequest bidRequest,
+                                                       Account account) {
 
         if (auctionParticipation.isRequestBlocked()) {
             return auctionParticipation;
@@ -71,9 +80,11 @@ public class BidAdjustmentsProcessor {
 
         final List<BidderError> errors = new ArrayList<>(seatBid.getErrors());
         final String bidder = auctionParticipation.getBidder();
+        final boolean resolvePriceMacro = shouldResolvePriceMacro(account);
 
         final List<BidderBid> updatedBidderBids = bidderBids.stream()
-                .map(bidderBid -> applyBidAdjustments(bidderBid, bidRequest, bidder, errors))
+                .map(bidderBid -> applyBidAdjustments(
+                        bidderBid, bidRequest, bidder, resolvePriceMacro, errors))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
 
@@ -85,9 +96,18 @@ public class BidAdjustmentsProcessor {
         return auctionParticipation.with(updatedBidderResponse);
     }
 
+    private static boolean shouldResolvePriceMacro(Account account) {
+        return Optional.ofNullable(account)
+                .map(Account::getAuction)
+                .map(AccountAuctionConfig::getResolvePriceMacro)
+                .map(BooleanUtils::isTrue)
+                .orElse(false);
+    }
+
     private BidderBid applyBidAdjustments(BidderBid bidderBid,
                                           BidRequest bidRequest,
                                           String bidder,
+                                          boolean resolvePriceMacro,
                                           List<BidderError> errors) {
         try {
             final Price originalPrice = getOriginalPrice(bidderBid);
@@ -112,7 +132,12 @@ public class BidAdjustmentsProcessor {
                     mediaType,
                     bidderBid.getBid().getDealid());
 
-            return updateBid(originalPrice, priceWithAdjustmentsApplied, bidderBid, bidRequest);
+            final BidderBid updatedBid = updateBid(
+                    originalPrice, priceWithAdjustmentsApplied, bidderBid, bidRequest);
+
+            return resolvePriceMacro
+                    ? resolvePriceMacro(updatedBid, originalPrice.getValue())
+                    : updatedBid;
         } catch (PreBidException e) {
             errors.add(BidderError.generic(e.getMessage()));
             return null;
@@ -162,6 +187,29 @@ public class BidAdjustmentsProcessor {
                         .price(requestCurrencyPrice)
                         .build())
                 .build();
+    }
+
+    private static BidderBid resolvePriceMacro(BidderBid bidderBid, BigDecimal originalPrice) {
+        final Bid bid = bidderBid.getBid();
+        final String price = originalPrice.stripTrailingZeros().toPlainString();
+
+        return bidderBid.toBuilder()
+                .bid(bid.toBuilder()
+                        .adm(resolvePriceMacro(bid.getAdm(), price))
+                        .nurl(resolvePriceMacro(bid.getNurl(), price))
+                        .burl(resolvePriceMacro(bid.getBurl(), price))
+                        .build())
+                .build();
+    }
+
+    private static String resolvePriceMacro(String value, String price) {
+        if (!Strings.CS.contains(value, PRICE_MACRO_BASE64)) {
+            return Strings.CS.replace(value, PRICE_MACRO, price);
+        }
+
+        final String encodedPrice = Base64.getEncoder().encodeToString(price.getBytes(StandardCharsets.UTF_8));
+        return Strings.CS.replace(
+                Strings.CS.replace(value, PRICE_MACRO_BASE64, encodedPrice), PRICE_MACRO, price);
     }
 
     private Price getOriginalPrice(BidderBid bidderBid) {

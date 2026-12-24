@@ -32,6 +32,8 @@ import org.prebid.server.proto.openrtb.ext.request.ImpMediaType;
 import org.prebid.server.proto.openrtb.ext.response.BidType;
 import org.prebid.server.proto.openrtb.ext.response.ExtBidPrebid;
 import org.prebid.server.proto.openrtb.ext.response.ExtBidPrebidMeta;
+import org.prebid.server.settings.model.Account;
+import org.prebid.server.settings.model.AccountAuctionConfig;
 
 import java.math.BigDecimal;
 import java.util.Collections;
@@ -107,7 +109,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
         given(currencyService.convertCurrency(any(), any(), eq("EUR"), eq("UAH"))).willReturn(expectedPrice);
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         assertThat(result.getBidderResponse().getSeatBid().getBids())
@@ -142,7 +145,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
                 .willAnswer(invocationOnMock -> invocationOnMock.getArgument(0));
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         assertThat(result.getBidderResponse().getSeatBid().getBids())
@@ -168,7 +172,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
                 .willThrow(new PreBidException("Unable to convert bid currency CUR to desired ad server currency USD"));
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         final BidderError expectedError = BidderError.generic(
@@ -196,7 +201,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
                 .willThrow(new PreBidException("Unable to convert bid currency CUR to desired ad server currency USD"));
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         final BidderError expectedError = BidderError.generic(
@@ -240,7 +246,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
         given(currencyService.convertCurrency(any(), any(), eq("EUR"), eq("UAH"))).willReturn(expectedPrice);
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         final BidderSeatBid seatBid = result.getBidderResponse().getSeatBid();
@@ -284,7 +291,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
         final AuctionParticipation auctionParticipation = givenAuctionParticipation(bidderResponse, bidRequest);
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         verify(currencyService).convertCurrency(eq(firstBidderPrice), eq(bidRequest), eq("CUR1"), any());
@@ -334,7 +342,7 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
 
         // when
         final AuctionParticipation result = target.enrichWithAdjustedBids(
-                auctionParticipation, bidRequest);
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         verify(currencyService).convertCurrency(eq(firstBidderPrice), eq(bidRequest), eq("USD"), eq("CUR"));
@@ -384,7 +392,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
         final AuctionParticipation auctionParticipation = givenAuctionParticipation(bidderResponse, bidRequest);
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         verify(currencyService).convertCurrency(eq(bidder1Price), eq(bidRequest), eq("EUR"), eq("USD"));
@@ -429,7 +438,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
         final AuctionParticipation auctionParticipation = givenAuctionParticipation(bidderResponse, bidRequest);
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         assertThat(result.getBidderResponse().getSeatBid().getBids())
@@ -480,7 +490,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
         final AuctionParticipation auctionParticipation = givenAuctionParticipation(bidderResponse, bidRequest);
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         assertThat(result.getBidderResponse().getSeatBid().getBids())
@@ -531,7 +542,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
         final AuctionParticipation auctionParticipation = givenAuctionParticipation(bidderResponse, bidRequest);
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         assertThat(result.getBidderResponse().getSeatBid().getBids())
@@ -584,7 +596,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
 
         final AuctionParticipation auctionParticipation = givenAuctionParticipation(bidderResponse, bidRequest);
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         assertThat(result.getBidderResponse().getSeatBid().getBids())
@@ -633,7 +646,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
         final AuctionParticipation auctionParticipation = givenAuctionParticipation(bidderResponse, bidRequest);
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         assertThat(result.getBidderResponse().getSeatBid().getBids())
@@ -684,7 +698,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
         final AuctionParticipation auctionParticipation = givenAuctionParticipation(bidderResponse, bidRequest);
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         assertThat(result.getBidderResponse().getSeatBid().getBids())
@@ -732,7 +747,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
         final AuctionParticipation auctionParticipation = givenAuctionParticipation(bidderResponse, bidRequest);
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         assertThat(result.getBidderResponse().getSeatBid().getBids())
@@ -780,7 +796,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
         final AuctionParticipation auctionParticipation = givenAuctionParticipation(bidderResponse, bidRequest);
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         assertThat(result.getBidderResponse().getSeatBid().getBids())
@@ -828,7 +845,8 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
         final AuctionParticipation auctionParticipation = givenAuctionParticipation(bidderResponse, bidRequest);
 
         // when
-        final AuctionParticipation result = target.enrichWithAdjustedBids(auctionParticipation, bidRequest);
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(null));
 
         // then
         assertThat(result.getBidderResponse().getSeatBid().getBids())
@@ -843,6 +861,109 @@ public class BidAdjustmentsProcessorTest extends VertxTest {
                 eq("seat"),
                 eq("bidder"),
                 eq("dealId"));
+    }
+
+    @Test
+    public void shouldResolvePriceMacroWithOriginalPriceWhenEnabledForAccount() {
+        // given
+        givenAdjustedAndConvertedPrice();
+        final AuctionParticipation auctionParticipation = givenAuctionParticipationWithPriceMacro("2.50");
+
+        // when
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, auctionParticipation.getBidderRequest().getBidRequest(), givenAccount(true));
+
+        // then
+        assertThat(result.getBidderResponse().getSeatBid().getBids())
+                .extracting(BidderBid::getBid)
+                .extracting(Bid::getPrice, Bid::getAdm, Bid::getNurl, Bid::getBurl)
+                .containsExactly(tuple(
+                        new BigDecimal("123.5"),
+                        "<img src=\"https://adm.com?p=2.5&l=${AUCTION_LOSS}\">",
+                        "https://nurl.com?p=2.5",
+                        "https://burl.com?p=2.5&e=Mi41"));
+    }
+
+    @Test
+    public void shouldResolvePriceMacroWithPlainDecimal() {
+        // given
+        final AuctionParticipation auctionParticipation = givenAuctionParticipationWithPriceMacro("0.0000006");
+
+        // when
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, auctionParticipation.getBidderRequest().getBidRequest(), givenAccount(true));
+
+        // then
+        assertThat(result.getBidderResponse().getSeatBid().getBids())
+                .extracting(BidderBid::getBid)
+                .extracting(Bid::getNurl)
+                .containsExactly("https://nurl.com?p=0.0000006");
+    }
+
+    @Test
+    public void shouldNotFailOnPriceMacroResolvingWhenBidHasNoMarkupAndUrls() {
+        // given
+        final BidRequest bidRequest = givenBidRequest(
+                singletonList(givenImp(singletonMap("bidder", 2), identity())), identity());
+        final AuctionParticipation auctionParticipation = givenAuctionParticipation(
+                givenBidderResponse(Bid.builder().impid("impId").price(BigDecimal.ONE).build()), bidRequest);
+
+        // when
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, bidRequest, givenAccount(true));
+
+        // then
+        assertThat(result.getBidderResponse().getSeatBid().getBids())
+                .extracting(BidderBid::getBid)
+                .extracting(Bid::getAdm, Bid::getNurl, Bid::getBurl)
+                .containsExactly(tuple(null, null, null));
+    }
+
+    @Test
+    public void shouldNotResolvePriceMacroByDefault() {
+        // given
+        givenAdjustedAndConvertedPrice();
+        final AuctionParticipation auctionParticipation = givenAuctionParticipationWithPriceMacro("2.50");
+
+        // when
+        final AuctionParticipation result = target.enrichWithAdjustedBids(
+                auctionParticipation, auctionParticipation.getBidderRequest().getBidRequest(), givenAccount(null));
+
+        // then
+        assertThat(result.getBidderResponse().getSeatBid().getBids())
+                .extracting(BidderBid::getBid)
+                .extracting(Bid::getAdm, Bid::getNurl, Bid::getBurl)
+                .containsExactly(tuple(
+                        "<img src=\"https://adm.com?p=${AUCTION_PRICE}&l=${AUCTION_LOSS}\">",
+                        "https://nurl.com?p=${AUCTION_PRICE}",
+                        "https://burl.com?p=${AUCTION_PRICE}&e=${AUCTION_PRICE:B64}"));
+    }
+
+    private void givenAdjustedAndConvertedPrice() {
+        given(bidAdjustmentsResolver.resolve(any(), any(), any(), any(), any(), any()))
+                .willReturn(Price.of("EUR", BigDecimal.valueOf(5.0)));
+        given(currencyService.convertCurrency(any(), any(), eq("EUR"), eq("UAH")))
+                .willReturn(new BigDecimal("123.5"));
+    }
+
+    private AuctionParticipation givenAuctionParticipationWithPriceMacro(String price) {
+        final Bid bid = Bid.builder()
+                .impid("impId")
+                .price(new BigDecimal(price))
+                .adm("<img src=\"https://adm.com?p=${AUCTION_PRICE}&l=${AUCTION_LOSS}\">")
+                .nurl("https://nurl.com?p=${AUCTION_PRICE}")
+                .burl("https://burl.com?p=${AUCTION_PRICE}&e=${AUCTION_PRICE:B64}")
+                .build();
+        final BidRequest bidRequest = givenBidRequest(
+                singletonList(givenImp(singletonMap("bidder", 2), identity())), identity());
+
+        return givenAuctionParticipation(givenBidderResponse(bid), bidRequest);
+    }
+
+    private static Account givenAccount(Boolean resolvePriceMacro) {
+        return Account.builder()
+                .auction(AccountAuctionConfig.builder().resolvePriceMacro(resolvePriceMacro).build())
+                .build();
     }
 
     private static BidRequest givenBidRequest(List<Imp> imp,

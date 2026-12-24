@@ -48,7 +48,8 @@ public class BidsAdjuster {
                 .map(auctionParticipation -> validBidderResponse(auctionParticipation, auctionContext, aliases))
                 .map(auctionParticipation -> bidAdjustmentsProcessor.enrichWithAdjustedBids(
                         auctionParticipation,
-                        bidRequest))
+                        bidRequest,
+                        auctionContext.getAccount()))
 
                 .map(auctionParticipation -> priceFloorEnforcer.enforce(
                         bidRequest,

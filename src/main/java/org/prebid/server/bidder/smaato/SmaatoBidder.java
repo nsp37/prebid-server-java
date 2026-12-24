@@ -27,12 +27,14 @@ import org.prebid.server.bidder.model.BidderBid;
 import org.prebid.server.bidder.model.BidderCall;
 import org.prebid.server.bidder.model.BidderError;
 import org.prebid.server.bidder.model.HttpRequest;
+import org.prebid.server.bidder.model.Price;
 import org.prebid.server.bidder.model.Result;
 import org.prebid.server.bidder.smaato.proto.SmaatoBidExt;
 import org.prebid.server.bidder.smaato.proto.SmaatoBidRequestExt;
 import org.prebid.server.bidder.smaato.proto.SmaatoNativeAd;
 import org.prebid.server.bidder.smaato.proto.SmaatoSiteExtData;
 import org.prebid.server.bidder.smaato.proto.SmaatoUserExtData;
+import org.prebid.server.currency.CurrencyConversionService;
 import org.prebid.server.exception.PreBidException;
 import org.prebid.server.json.DecodeException;
 import org.prebid.server.json.EncodeException;
@@ -49,6 +51,7 @@ import org.prebid.server.proto.openrtb.ext.response.ExtBidPrebidVideo;
 import org.prebid.server.util.BidderUtil;
 import org.prebid.server.util.HttpUtil;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -73,14 +76,21 @@ public class SmaatoBidder implements Bidder<BidRequest> {
     private static final String SMT_ADTYPE_VIDEO = "Video";
     private static final String SMT_ADTYPE_NATIVE = "Native";
 
+    private static final String BIDDER_CURRENCY = "USD";
     private static final int DEFAULT_TTL = 300;
 
     private final String endpointUrl;
+    private final CurrencyConversionService currencyConversionService;
     private final JacksonMapper mapper;
     private final Clock clock;
 
-    public SmaatoBidder(String endpointUrl, JacksonMapper mapper, Clock clock) {
+    public SmaatoBidder(String endpointUrl,
+                        CurrencyConversionService currencyConversionService,
+                        JacksonMapper mapper,
+                        Clock clock) {
+
         this.endpointUrl = HttpUtil.validateUrl(Objects.requireNonNull(endpointUrl));
+        this.currencyConversionService = Objects.requireNonNull(currencyConversionService);
         this.mapper = Objects.requireNonNull(mapper);
         this.clock = Objects.requireNonNull(clock);
     }
@@ -103,10 +113,39 @@ public class SmaatoBidder implements Bidder<BidRequest> {
 
     private BidRequest enrichRequestWithCommonProperties(BidRequest bidRequest) {
         return bidRequest.toBuilder()
+                .imp(modifyImps(bidRequest.getImp(), bidRequest))
+                .cur(resolveCurrencies(bidRequest.getCur()))
                 .user(modifyUser(bidRequest.getUser()))
                 .site(modifySite(bidRequest.getSite()))
                 .ext(mapper.fillExtension(ExtRequest.empty(), SmaatoBidRequestExt.of(CLIENT_VERSION)))
                 .build();
+    }
+
+    private List<Imp> modifyImps(List<Imp> imps, BidRequest bidRequest) {
+        return imps.stream()
+                .map(imp -> convertBidFloor(imp, bidRequest))
+                .toList();
+    }
+
+    private Imp convertBidFloor(Imp imp, BidRequest bidRequest) {
+        final Price bidFloor = Price.of(imp.getBidfloorcur(), imp.getBidfloor());
+        if (!BidderUtil.shouldConvertBidFloor(bidFloor, BIDDER_CURRENCY)) {
+            return imp;
+        }
+
+        final BigDecimal convertedBidFloor = currencyConversionService.convertCurrency(
+                bidFloor.getValue(), bidRequest, bidFloor.getCurrency(), BIDDER_CURRENCY);
+
+        return imp.toBuilder()
+                .bidfloor(convertedBidFloor)
+                .bidfloorcur(BIDDER_CURRENCY)
+                .build();
+    }
+
+    private static List<String> resolveCurrencies(List<String> currencies) {
+        return CollectionUtils.isEmpty(currencies) || currencies.contains(BIDDER_CURRENCY)
+                ? currencies
+                : Collections.singletonList(BIDDER_CURRENCY);
     }
 
     private User modifyUser(User user) {

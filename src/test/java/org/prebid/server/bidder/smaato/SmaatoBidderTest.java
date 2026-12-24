@@ -37,6 +37,8 @@ import org.prebid.server.bidder.smaato.proto.SmaatoBidExt;
 import org.prebid.server.bidder.smaato.proto.SmaatoBidRequestExt;
 import org.prebid.server.bidder.smaato.proto.SmaatoSiteExtData;
 import org.prebid.server.bidder.smaato.proto.SmaatoUserExtData;
+import org.prebid.server.currency.CurrencyConversionService;
+import org.prebid.server.exception.PreBidException;
 import org.prebid.server.proto.openrtb.ext.ExtPrebid;
 import org.prebid.server.proto.openrtb.ext.request.ExtRequest;
 import org.prebid.server.proto.openrtb.ext.request.ExtRequestPrebid;
@@ -47,17 +49,22 @@ import org.prebid.server.proto.openrtb.ext.request.smaato.ExtImpSmaato;
 import org.prebid.server.proto.openrtb.ext.response.ExtBidPrebidVideo;
 import org.prebid.server.util.HttpUtil;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 
+import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static java.util.function.UnaryOperator.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.prebid.server.proto.openrtb.ext.response.BidType.banner;
 import static org.prebid.server.proto.openrtb.ext.response.BidType.video;
@@ -69,18 +76,21 @@ public class SmaatoBidderTest extends VertxTest {
     private static final String ENDPOINT_URL = "https://test.endpoint.com";
 
     @Mock
+    private CurrencyConversionService currencyConversionService;
+    @Mock
     private Clock clock;
 
     private SmaatoBidder target;
 
     @BeforeEach
     public void setUp() {
-        target = new SmaatoBidder(ENDPOINT_URL, jacksonMapper, clock);
+        target = new SmaatoBidder(ENDPOINT_URL, currencyConversionService, jacksonMapper, clock);
     }
 
     @Test
     public void creationShouldFailOnInvalidEndpointUrl() {
-        assertThatIllegalArgumentException().isThrownBy(() -> new SmaatoBidder("invalid_url", jacksonMapper, clock));
+        assertThatIllegalArgumentException().isThrownBy(
+                () -> new SmaatoBidder("invalid_url", currencyConversionService, jacksonMapper, clock));
     }
 
     @Test
@@ -139,6 +149,99 @@ public class SmaatoBidderTest extends VertxTest {
                 .extracting(BidRequest::getExt)
                 .containsExactly(jacksonMapper.fillExtension(ExtRequest.empty(),
                         SmaatoBidRequestExt.of("prebid_server_1.2")));
+    }
+
+    @Test
+    public void makeIndividualHttpRequestsShouldConvertBidFloorAndRequestCurrencyToUsd() {
+        // given
+        when(currencyConversionService.convertCurrency(eq(BigDecimal.ONE), any(), eq("CAD"), eq("USD")))
+                .thenReturn(BigDecimal.TEN);
+
+        final BidRequest bidRequest = givenBidRequest(
+                request -> request.cur(singletonList("CAD")),
+                impBuilder -> impBuilder.video(null).bidfloor(BigDecimal.ONE).bidfloorcur("CAD"));
+
+        // when
+        final Result<List<HttpRequest<BidRequest>>> result = target.makeHttpRequests(bidRequest);
+
+        // then
+        assertThat(result.getErrors()).isEmpty();
+        assertThat(result.getValue())
+                .extracting(HttpRequest::getPayload)
+                .extracting(BidRequest::getCur)
+                .containsExactly(singletonList("USD"));
+        assertThat(result.getValue())
+                .extracting(HttpRequest::getPayload)
+                .flatExtracting(BidRequest::getImp)
+                .extracting(Imp::getBidfloor, Imp::getBidfloorcur)
+                .containsExactly(tuple(BigDecimal.TEN, "USD"));
+    }
+
+    @Test
+    public void makePodHttpRequestsShouldConvertBidFloorAndRequestCurrencyToUsd() {
+        // given
+        when(currencyConversionService.convertCurrency(eq(BigDecimal.ONE), any(), eq("CAD"), eq("USD")))
+                .thenReturn(BigDecimal.TEN);
+
+        final BidRequest bidRequest = givenVideoBidRequest(
+                request -> request.cur(singletonList("CAD")),
+                impBuilder -> impBuilder.id("1_0").bidfloor(BigDecimal.ONE).bidfloorcur("CAD"));
+
+        // when
+        final Result<List<HttpRequest<BidRequest>>> result = target.makeHttpRequests(bidRequest);
+
+        // then
+        assertThat(result.getErrors()).isEmpty();
+        assertThat(result.getValue())
+                .extracting(HttpRequest::getPayload)
+                .extracting(BidRequest::getCur)
+                .containsExactly(singletonList("USD"));
+        assertThat(result.getValue())
+                .extracting(HttpRequest::getPayload)
+                .flatExtracting(BidRequest::getImp)
+                .extracting(Imp::getBidfloor, Imp::getBidfloorcur)
+                .containsExactly(tuple(BigDecimal.TEN, "USD"));
+    }
+
+    @Test
+    public void makeHttpRequestsShouldNotChangeCurrenciesWhenRequestAlreadyAcceptsUsd() {
+        // given
+        final BidRequest bidRequest = givenBidRequest(
+                request -> request.cur(asList("CAD", "USD")),
+                impBuilder -> impBuilder.video(null).bidfloor(BigDecimal.ONE).bidfloorcur("USD"));
+
+        // when
+        final Result<List<HttpRequest<BidRequest>>> result = target.makeHttpRequests(bidRequest);
+
+        // then
+        assertThat(result.getErrors()).isEmpty();
+        assertThat(result.getValue())
+                .extracting(HttpRequest::getPayload)
+                .extracting(BidRequest::getCur)
+                .containsExactly(asList("CAD", "USD"));
+        assertThat(result.getValue())
+                .extracting(HttpRequest::getPayload)
+                .flatExtracting(BidRequest::getImp)
+                .extracting(Imp::getBidfloor, Imp::getBidfloorcur)
+                .containsExactly(tuple(BigDecimal.ONE, "USD"));
+        verifyNoInteractions(currencyConversionService);
+    }
+
+    @Test
+    public void makeHttpRequestsShouldReturnErrorWhenBidFloorCouldNotBeConverted() {
+        // given
+        when(currencyConversionService.convertCurrency(any(), any(), any(), any()))
+                .thenThrow(new PreBidException("no rate"));
+
+        final BidRequest bidRequest = givenBidRequest(
+                impBuilder -> impBuilder.bidfloor(BigDecimal.ONE).bidfloorcur("JPY"));
+
+        // when
+        final Result<List<HttpRequest<BidRequest>>> result = target.makeHttpRequests(bidRequest);
+
+        // then
+        assertThat(result.getValue()).isEmpty();
+        assertThat(result.getErrors()).containsExactly(BidderError.badInput("no rate"));
     }
 
     @Test

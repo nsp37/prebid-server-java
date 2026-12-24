@@ -2,6 +2,7 @@ package org.prebid.server.spring.config.bidder;
 
 import org.prebid.server.bidder.BidderDeps;
 import org.prebid.server.bidder.smaato.SmaatoBidder;
+import org.prebid.server.currency.CurrencyConversionService;
 import org.prebid.server.json.JacksonMapper;
 import org.prebid.server.spring.config.bidder.model.BidderConfigurationProperties;
 import org.prebid.server.spring.config.bidder.util.BidderDepsAssembler;
@@ -27,12 +28,14 @@ public class SmaatoConfiguration {
 
     @Bean
     BidderDeps smaatoBidderDeps(BidderConfigurationProperties smaatoConfigurationProperties,
+                                CurrencyConversionService currencyConversionService,
                                 Clock clock,
                                 JacksonMapper mapper) {
 
         return BidderDepsAssembler.forBidder(BIDDER_NAME)
                 .withConfig(smaatoConfigurationProperties)
-                .bidderCreator(config -> new SmaatoBidder(config.getEndpoint(), mapper, clock))
+                .bidderCreator(config -> new SmaatoBidder(
+                        config.getEndpoint(), currencyConversionService, mapper, clock))
                 .assemble();
     }
 }
